@@ -129,11 +129,17 @@ class RoPENd(_RoPEBase):
         n_extra: int = 0,
         positions: Tensor | None = None,
         freq_scaling: Literal["ramp", "uniform"] = "ramp",
+        align_corners: bool = True,
     ) -> tuple[Tensor, Tensor]:
         """
         Precompute cos/sin tables for either the provided positions or for a 2d input of
         a given size, plus an optional prefix of n_extra tokens treated as if they were
         located at (0, 0).
+
+        Grid positions lie in the box [-sqrt(w/h), sqrt(w/h)] x [-sqrt(h/w), sqrt(h/w)]
+          - align_corners=True: the corner tokens lie exactly on the box corners
+          - align_corners=False: tokens sit at the centers of a grid of square cells tiling the box,
+            so adjacent tokens are 2 / sqrt(h * w) apart both horizontally and vertically.
 
         If base_size is given, frequencies are rescaled for the new size according to
         freq_scaling, where scale = sqrt(h * w / (base_h * base_w)):
@@ -150,6 +156,8 @@ class RoPENd(_RoPEBase):
                 raise ValueError("Must pass positions to precompute_rotations for pos_dim != 2")
             h, w = size
             ylim, xlim = (h / w) ** 0.5, (w / h) ** 0.5
+            if not align_corners:  # shrink by half a cell so tokens sit at cell centers
+                ylim, xlim = ylim * (h - 1) / h, xlim * (w - 1) / w
             y_H1 = torch.linspace(-ylim, ylim, h, device=device, dtype=torch.float32)[:, None]
             x_1W = torch.linspace(-xlim, xlim, w, device=device, dtype=torch.float32)[None, :]
             y_HW, x_HW = y_H1.expand(h, w), x_1W.expand(h, w)
